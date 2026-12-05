@@ -270,8 +270,9 @@ td input.in{min-height:36px;padding:4px 8px;max-width:110px;text-align:right}
   <!-- TIRES -->
   <div class="view" id="v-tires">
    <div class="card sec"><div class="hd"><div><h2>Tire size calculator</h2><div class="sub">Enter sizes as printed on the sidewall, like 225/60R16. Your door placard lists the factory size.</div></div></div>
+    <p class="small" style="margin:0 0 10px">Door placard: 235/60R18 front and rear, 34 psi cold. Spare T165/90R17. Wheels 7.5J x 18. GVWR 5,622 lb. Max load 1,120 lb.</p>
     <div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
-     <label class="f">Current tire<input class="in" id="tStock" placeholder="e.g. 225/60R16 (door placard)" autocomplete="off"></label>
+     <label class="f">Current tire<input class="in" id="tStock" value="235/60R18" autocomplete="off"></label>
      <label class="f">New tire (optional)<input class="in" id="tNew" placeholder="e.g. 235/65R16" autocomplete="off"></label>
      <label class="f">Indicated speed<input class="in" id="tSpd" type="number" inputmode="decimal" placeholder="speedometer reading"></label>
     </div>
@@ -558,7 +559,7 @@ $('#mxList').addEventListener('click',e=>{const b=e.target.closest('[data-src]')
 renderMx();
 
 
-for(const[id,key,def]of[['#odo','obd-odo',''],['#notes','obd-notes',''],['#eng','obd-eng','h4'],['#veh','obd-veh','Kia 2017']]){const el=$(id),v=store.get(key);if(v!=null)el.value=v;else if(def)el.value=def;el.addEventListener('change',()=>{store.set(key,el.value);renderMaint()})}
+for(const[id,key,def]of[['#odo','obd-odo',''],['#notes','obd-notes',''],['#eng','obd-eng','h4'],['#veh','obd-veh','Kia 2017 (2.4L GDI, probable)']]){const el=$(id),v=store.get(key);if(v!=null)el.value=v;else if(def)el.value=def;el.addEventListener('change',()=>{store.set(key,el.value);renderMaint()})}
 
 /* ---------- trip, 0-60, log ---------- */
 let z={st:'off',t0:null,best:null};
