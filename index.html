@@ -340,7 +340,11 @@ td input.in{min-height:36px;padding:4px 8px;max-width:110px;text-align:right}
 </div>
 <div class="ov" id="set" role="dialog" aria-modal="true" aria-labelledby="setH"><div class="card sheet">
  <div class="hd"><h2 id="setH" style="font-size:20px">Settings</h2><button id="bSetX" aria-label="Close settings">Done</button></div>
- <h3 class="sh">Theme</h3><div class="skins" id="skins"></div>
+ <h3 class="sh">Cars</h3>
+<div class="row" style="justify-content:flex-start;align-items:center"><select class="in" id="pSel" aria-label="Active car" style="max-width:280px"></select></div>
+<div class="row" style="justify-content:flex-start;margin-top:8px"><input class="in" id="pNew" placeholder="New car name" style="max-width:220px" autocomplete="off"><button id="pAdd">Add car</button><button id="pDel">Delete this car</button></div>
+<p class="small">Each car keeps its own maintenance, drives, odometer, tire and module settings. Switch cars while disconnected.</p>
+<h3 class="sh">Theme</h3><div class="skins" id="skins"></div>
  <h3 class="sh">Units</h3><div class="seg" id="seg"><button data-u="imp">°F · mph · mpg</button><button data-u="met">°C · km/h · L/100km</button></div>
  
  <h3 class="sh">Dashboard</h3>
@@ -375,7 +379,20 @@ td input.in{min-height:36px;padding:4px 8px;max-width:110px;text-align:right}
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const GLOBAL_KEYS=new Set(['obd-units','obd-cfg','obd-skin','obd-usb']);
+let profiles=[];try{profiles=JSON.parse(localStorage.getItem('obd-profiles')||'[]')}catch(e){}
+let activeId=null;try{activeId=localStorage.getItem('obd-active')}catch(e){}
+function pkey(k){return GLOBAL_KEYS.has(k)||!activeId?k:'p:'+activeId+':'+k}
+const store={get(k){try{return localStorage.getItem(pkey(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(pkey(k),v)}catch(e){}}};
+function saveProfiles(){try{localStorage.setItem('obd-profiles',JSON.stringify(profiles));if(activeId)localStorage.setItem('obd-active',activeId)}catch(e){}}
+function migrateProfiles(){
+ if(profiles.length){if(!profiles.some(p=>p.id===activeId))activeId=profiles[0].id;saveProfiles();return}
+ const id='c'+Date.now().toString(36);
+ const PER=['obd-odo','obd-notes','obd-eng','obd-maint','obd-drives','obd-tire','obd-mhdr','obd-mreq'];
+ for(const k of PER){const v=localStorage.getItem(k);if(v!=null){localStorage.setItem('p:'+id+':'+k,v);localStorage.removeItem(k)}}
+ profiles=[{id,name:localStorage.getItem('obd-veh')||'My car'}];localStorage.removeItem('obd-veh');activeId=id;saveProfiles();
+}
+migrateProfiles();
 let imperial=store.get('obd-units')!=='metric';
 const CFG0={dial1:'rpm',dial2:'ect',spark:true,hide:[],coolW:100,coolC:105,voltLow:12.8,redline:6000,sound:true,vib:true,proto:'0',fast:false,cal:100,price:3.5,awake:true,autoUsb:true,autoOdo:true,m2:1};
 let cfg={...CFG0};try{Object.assign(cfg,JSON.parse(store.get('obd-cfg')||'{}'))}catch(e){}
@@ -559,7 +576,20 @@ $('#mxList').addEventListener('click',e=>{const b=e.target.closest('[data-src]')
 renderMx();
 
 
-for(const[id,key,def]of[['#odo','obd-odo',''],['#notes','obd-notes',''],['#eng','obd-eng','h4'],['#veh','obd-veh','Kia 2017 (2.4L GDI, probable)']]){const el=$(id),v=store.get(key);if(v!=null)el.value=v;else if(def)el.value=def;el.addEventListener('change',()=>{store.set(key,el.value);renderMaint()})}
+const PFIELDS=[['#odo','obd-odo',''],['#notes','obd-notes',''],['#eng','obd-eng','h4'],['#mHdr','obd-mhdr',''],['#mReq','obd-mreq','1802FF00'],['#tStock','obd-tire','']];
+function loadInputs(){for(const[id,key,def]of PFIELDS){const v=store.get(key);$(id).value=v!=null?v:def}$('#veh').value=(profiles.find(p=>p.id===activeId)||{name:'My car'}).name}
+loadInputs();
+for(const[id,key]of PFIELDS){$(id).addEventListener(id==='#tStock'?'input':'change',()=>{store.set(key,$(id).value);if(id==='#odo'||id==='#notes'||id==='#eng')renderMaint()})}
+$('#veh').addEventListener('change',()=>{const p=profiles.find(x=>x.id===activeId);if(p){p.name=$('#veh').value.trim()||'My car';$('#veh').value=p.name;saveProfiles();renderProfiles()}});
+
+/* ---------- cars (profiles) ---------- */
+function renderProfiles(){const sel=$('#pSel');if(!sel)return;sel.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}"${p.id===activeId?' selected':''}>${esc(p.name)}</option>`).join('')}
+function reloadCar(){loadInputs();try{mlog=JSON.parse(store.get('obd-maint')||'{}')}catch(e){mlog={}}try{drives=JSON.parse(store.get('obd-drives')||'[]')}catch(e){drives=[]}renderProfiles();renderMaint();renderHistory();renderCodes();render()}
+function switchCar(id){if(id===activeId)return;if(source==='live'){note('Disconnect from the car before switching cars.');renderProfiles();return}activeId=id;saveProfiles();reloadCar();note('Now showing '+(profiles.find(p=>p.id===id)||{name:''}).name)}
+$('#pSel').onchange=e=>switchCar(e.target.value);
+$('#pAdd').onclick=()=>{const n=$('#pNew').value.trim();if(!n){note('Type a name for the new car first.');return}if(source==='live'){note('Disconnect from the car before adding a car.');return}const id='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);profiles.push({id,name:n});$('#pNew').value='';activeId=id;saveProfiles();reloadCar();note('Added '+n+'. It starts with no data.')};
+twoStep($('#pDel'),'Delete this car',()=>{if(profiles.length<=1){note('Keep at least one car.');return}if(source==='live'){note('Disconnect from the car before deleting it.');return}const id=activeId;profiles=profiles.filter(p=>p.id!==id);for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('p:'+id+':'))localStorage.removeItem(k)}activeId=profiles[0].id;saveProfiles();reloadCar();pruneSamples();note('Car deleted. Its data was removed from this browser.')});
+renderProfiles();
 
 /* ---------- trip, 0-60, log ---------- */
 let z={st:'off',t0:null,best:null};
@@ -836,7 +866,7 @@ let pendS=[],pendId=null,dbP=null;
 function dbOpen(){return dbP??=new Promise((res,rej)=>{if(!self.indexedDB)return rej(new Error('no idb'));const r=indexedDB.open('kia-2017-obd',1);r.onupgradeneeded=()=>{r.result.createObjectStore('chunks',{keyPath:'k'}).createIndex('d','d')};r.onsuccess=()=>res(r.result);r.onerror=()=>{dbP=null;rej(r.error)}})}
 function flushAuto(){if(!pendS.length||pendId==null)return;const s=pendS,id=pendId;pendS=[];dbOpen().then(db=>db.transaction('chunks','readwrite').objectStore('chunks').put({k:id+'|'+Date.now()+'|'+Math.random().toString(36).slice(2,6),d:id,f:['t','gap',...AF],s})).catch(()=>{})}
 function loadSamples(id){return dbOpen().then(db=>new Promise((res,rej)=>{const q=db.transaction('chunks').objectStore('chunks').index('d').getAll(id);q.onsuccess=()=>{const cs=q.result.sort((a,b)=>a.k<b.k?-1:1);res({f:cs[0]?.f||[],s:cs.flatMap(c=>c.s)})};q.onerror=()=>rej(q.error)}))}
-function pruneSamples(){dbOpen().then(db=>{const keep=new Set(drives.map(d=>d.id)),q=db.transaction('chunks','readwrite').objectStore('chunks').openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return;if(!keep.has(c.value.d))c.delete();c.continue()}}).catch(()=>{})}
+function pruneSamples(){dbOpen().then(db=>{const keep=allDriveIds(),q=db.transaction('chunks','readwrite').objectStore('chunks').openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return;if(!keep.has(c.value.d))c.delete();c.continue()}}).catch(()=>{})}
 function clearSamples(){dbOpen().then(db=>db.transaction('chunks','readwrite').objectStore('chunks').clear()).catch(()=>{})}
 function medOf(a){const v=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);return v.length?v[v.length>>1]:null}
 function spark(pts,lbl,unit,col){const vs=pts.filter(p=>p[1]!=null&&isFinite(p[1]));if(vs.length<2)return`<div class="small"><b>${lbl}</b> · no data</div>`;
@@ -877,6 +907,7 @@ async function openDrive(id){const d=drives.find(x=>x.id===id);if(!d)return;cons
  box.scrollIntoView({block:'nearest',behavior:'smooth'})}
 $('#hist').addEventListener('click',e=>{const r=e.target.closest('.drv.clk');if(r)openDrive(+r.dataset.id)});
 let drives=[];try{drives=JSON.parse(store.get('obd-drives')||'[]')}catch(e){}
+function allDriveIds(){const ids=new Set();for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^p:[^:]+:obd-drives$/.test(k)){try{JSON.parse(localStorage.getItem(k)||'[]').forEach(d=>ids.add(d.id))}catch(e){}}}drives.forEach(d=>ids.add(d.id));return ids}
 let odoAdded=0;
 function saveDrive(){if(source==='live'&&trip.t0)flushAuto();if(source!=='live'||!trip.t0||rows.length<30)return;
  const warm=rows.filter(r=>r.ect>=80),tr=warm.filter(r=>r.ltft1!=null).map(r=>(r.stft1??0)+r.ltft1),vr=rows.filter(r=>r.volt!=null&&r.rpm>500).map(r=>r.volt);
